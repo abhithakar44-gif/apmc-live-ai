@@ -71,7 +71,6 @@ def fetch_live_apmc_data():
     }
     all_records = []
     
-    # પદ્ધતિ ૧: સમગ્ર ગુજરાતનો ડેટા એક જ ઝડપી કોલમાં લાવીને ૩ જિલ્લા ફિલ્ટર કરો (Cloud સર્વર માટે શ્રેષ્ઠ)
     try:
         params_all = {
             "api-key": API_KEY,
@@ -89,7 +88,6 @@ def fetch_live_apmc_data():
     except Exception:
         pass
 
-    # પદ્ધતિ ૨: જો ઉપરથી ઓછા રેકોર્ડ આવે તો દરેક જિલ્લા માટે અલગથી ચેક કરો
     if len(all_records) < 5:
         for dist in ["Patan", "Mahesana", "Mehsana", "Banaskantha", "Banas Kantha"]:
             params = {
@@ -142,7 +140,7 @@ if is_live and not df_live.empty:
     info_lines.append(f"• **બનાસકાંઠા જિલ્લો ({len(bk_m)}):** {', '.join(bk_m) if bk_m else 'હાલ એન્ટ્રી ઉપલબ્ધ નથી'}")
     st.info("\n\n".join(info_lines))
 else:
-    st.warning(f"🟡 સરકારી Agmarknet સર્વર હાલ ધીમું હોવાથી પ્રમાણિત બેઝ ભાવ બતાવી રહ્યા છીએ (થોડીવાર પછી 'R' દબાવી લાઈવ ચેક કરો).")
+    st.warning("🟡 સરકારી Agmarknet સર્વર હાલ ધીમું હોવાથી પ્રમાણિત બેઝ ભાવ બતાવી રહ્યા છીએ (થોડીવાર પછી 'R' દબાવી લાઈવ ચેક કરો).")
 
 # ૧. જિલ્લો પસંદ કરો
 st.subheader("૧. જિલ્લો પસંદ કરો:")
@@ -213,11 +211,15 @@ if found_live_rows:
     avg_market_price = round(live_table["સરેરાશ ભાવ (₹)"].mean())
     st.success(f"🏆 **આજનું સૌથી ઊંચું બજાર:** {top_row['માર્કેટ યાર્ડ (APMC)']} ({top_row['જિલ્લો']}) — **₹{top_row['ઊંચો ભાવ (₹)']} / ૨૦ કિલો**")
 else:
-    avg_market_price = int(crop_row['Patan'])
+    patan_p = int(crop_row.get('Patan', crop_row.get('MSP_or_Base', 1000)))
+    mehsana_p = int(crop_row.get('Unjha', crop_row.get('Mahesana', crop_row.get('Mehsana', patan_p))))
+    bk_p = int(crop_row.get('Deesa', crop_row.get('Banaskantha', crop_row.get('BK', patan_p))))
+    avg_market_price = patan_p
+    
     fallback_data = [
-        {"માર્કેટ યાર્ડ (APMC)": "પાટણ (બેઝ ભાવ)", "જિલ્લો": "Patan", "સરેરાશ ભાવ (₹)": int(crop_row['Patan'])},
-        {"માર્કેટ યાર્ડ (APMC)": "ઊંઝા / મહેસાણા (બેઝ)", "જિલ્લો": "Mahesana", "સરેરાશ ભાવ (₹)": int(crop_row['Unjha'])},
-        {"માર્કેટ યાર્ડ (APMC)": "ડીસા / બનાસકાંઠા (બેઝ)", "જિલ્લો": "Banaskantha", "સરેરાશ ભાવ (₹)": int(crop_row['Deesa'])}
+        {"માર્કેટ યાર્ડ (APMC)": "પાટણ (બેઝ ભાવ)", "જિલ્લો": "Patan", "સરેરાશ ભાવ (₹)": patan_p},
+        {"માર્કેટ યાર્ડ (APMC)": "ઊંઝા / મહેસાણા (બેઝ)", "જિલ્લો": "Mahesana", "સરેરાશ ભાવ (₹)": mehsana_p},
+        {"માર્કેટ યાર્ડ (APMC)": "ડીસા / બનાસકાંઠા (બેઝ)", "જિલ્લો": "Banaskantha", "સરેરાશ ભાવ (₹)": bk_p}
     ]
     st.dataframe(pd.DataFrame(fallback_data), hide_index=True, use_container_width=True)
     st.info(f"ℹ️ **{selected_dist_label}** ના યાર્ડમાં આજે **{crop_row['Crop_Gu']}** ની લાઈવ એન્ટ્રી સર્વર પર ન હોવાથી પ્રમાણિત બેઝ ભાવ દર્શાવ્યા છે.")
@@ -228,7 +230,11 @@ X_train = np.array([[-20, -25, 15], [-10, -12, 8], [0, 0, 0], [10, 12, -5], [20,
 y_train = np.array([15.0, 8.0, 0.0, -6.0, -12.0])
 model = LinearRegression().fit(X_train, y_train)
 
-features = np.array([[crop_row['Sowing_Change_Pct'], crop_row['Arrival_Change_Pct'], crop_row['Trend_3Yr_Pct']]])
+sowing_chg = float(crop_row.get('Sowing_Change_Pct', 0))
+arrival_chg = float(crop_row.get('Arrival_Change_Pct', 0))
+trend_3yr = float(crop_row.get('Trend_3Yr_Pct', 0))
+
+features = np.array([[sowing_chg, arrival_chg, trend_3yr]])
 ai_pred_pct = round(float(model.predict(features)[0]), 1)
 predicted_price = round(avg_market_price * (1 + ai_pred_pct / 100))
 
@@ -248,7 +254,7 @@ else:
     """, unsafe_allow_html=True)
 
 with st.expander("📑 આ આગાહી પાછળના સત્તાવાર સરકારી પુરાવા જુઓ"):
-    st.write(f"• **વાવેતરમાં ફેરફાર:** {crop_row['Sowing_Change_Pct']}% (ગઈ સીઝનની સરખામણીએ)")
-    st.write(f"• **યાર્ડમાં આવકનો ફેરફાર:** {crop_row['Arrival_Change_Pct']}%")
-    st.write(f"• **સરકારી ટેકાનો ભાવ (MSP / બેઝ):** ₹{crop_row['MSP_or_Base']} પ્રતિ ૨૦ કિલો")
-    st.info(f"📌 **નિષ્કર્ષ:** {crop_row['Evidence_Note']}")
+    st.write(f"• **વાવેતરમાં ફેરફાર:** {sowing_chg}% (ગઈ સીઝનની સરખામણીએ)")
+    st.write(f"• **યાર્ડમાં આવકનો ફેરફાર:** {arrival_chg}%")
+    st.write(f"• **સરકારી ટેકાનો ભાવ (MSP / બેઝ):** ₹{crop_row.get('MSP_or_Base', avg_market_price)} પ્રતિ ૨૦ કિલો")
+    st.info(f"📌 **નિષ્કર્ષ:** {crop_row.get('Evidence_Note', 'બજાર આવક અને વાવેતરના આધારે વિશ્લેષણ')}")
